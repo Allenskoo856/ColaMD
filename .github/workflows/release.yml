@@ -35,7 +35,12 @@ jobs:
       - run: npm run build
 
       - name: Build distributables
-        run: npx electron-builder --${{ matrix.platform }} --publish never
+        run: |
+          if [ "${{ matrix.platform }}" = "mac" ] && [ -z "$CSC_LINK" ]; then
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          npx electron-builder --${{ matrix.platform }} --publish never
         env:
           CSC_LINK: ${{ matrix.sign && secrets.CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ matrix.sign && secrets.CSC_KEY_PASSWORD || '' }}
