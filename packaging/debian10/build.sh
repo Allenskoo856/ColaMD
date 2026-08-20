@@ -50,7 +50,10 @@ apt-get --download-only --reinstall --no-install-recommends -y \
     -o Dir::Cache::archives="$MEDIA_ROOT/debs/" install "${MEDIA_PACKAGES[@]}"
 
 find "$MEDIA_ROOT/debs" -maxdepth 1 -type f -name '*.deb' -print | sort > "$MEDIA_ROOT/debs/MANIFEST.txt"
-SOURCE_COMMIT="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || printf 'unknown')"
+SOURCE_COMMIT="${COLAMD_SOURCE_COMMIT:-}"
+if [ -z "$SOURCE_COMMIT" ]; then
+    SOURCE_COMMIT="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || printf 'unknown')"
+fi
 cat > "$MEDIA_ROOT/BUILD_INFO.txt" <<EOF
 product=ColaMD
 version=$VERSION

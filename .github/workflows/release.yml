@@ -85,12 +85,17 @@ jobs:
           docker run --rm \
             --platform linux/amd64 \
             -e HOME=/tmp/colamd-home \
+            -e COLAMD_SOURCE_COMMIT="$GITHUB_SHA" \
             -v "$GITHUB_WORKSPACE:/src" \
             -w /src \
             colamd-debian10-builder \
             bash -c 'mkdir -p /tmp/colamd-home && bash packaging/debian10/build.sh /src/release && npx electron-builder --linux AppImage --publish never'
           test -n "$(find release -maxdepth 1 -type f -name '*.deb' -print -quit)"
-          test -n "$(find release -maxdepth 1 -type f -name '*offline.tar.gz' -print -quit)"
+          MEDIA_ARCHIVE="$(find release -maxdepth 1 -type f -name '*offline.tar.gz' -print -quit)"
+          test -n "$MEDIA_ARCHIVE"
+          BUILD_INFO_MEMBER="$(tar -tzf "$MEDIA_ARCHIVE" | grep '/BUILD_INFO.txt$' | head -n 1)"
+          test -n "$BUILD_INFO_MEMBER"
+          tar -xOzf "$MEDIA_ARCHIVE" "$BUILD_INFO_MEMBER" | grep -Fqx "source_commit=$GITHUB_SHA"
           ls -lh release
 
       - name: Upload Debian 10 package media
