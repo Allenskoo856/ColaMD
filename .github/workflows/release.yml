@@ -35,6 +35,7 @@ jobs:
       - run: npm run build
 
       - name: Build distributables
+        shell: bash
         run: |
           if [ -z "$CSC_LINK" ]; then
             unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
