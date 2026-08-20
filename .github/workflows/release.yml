@@ -1,5 +1,8 @@
 name: Release
 
+permissions:
+  contents: read
+
 on:
   push:
     tags:
@@ -17,8 +20,6 @@ jobs:
             sign: true
           - os: windows-latest
             platform: win
-          - os: ubuntu-latest
-            platform: linux
 
     runs-on: ${{ matrix.os }}
 
@@ -29,7 +30,7 @@ jobs:
         with:
           node-version: 20
 
-      - run: npm install
+      - run: npm ci
 
       - run: npm run build
 
@@ -54,8 +55,99 @@ jobs:
             release/*.yml
           if-no-files-found: ignore
 
+  build-linux-debian10:
+    name: Build Linux Debian 10 packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      DOCKER_BUILDKIT: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Debian 10 builder image
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            --build-arg NODE_VERSION=20.19.4 \
+            -f packaging/debian10/builder.Dockerfile \
+            -t colamd-debian10-builder .
+
+      - name: Build Debian 10 offline .deb and dependency media
+        run: |
+          mkdir -p release
+          docker run --rm \
+            --platform linux/amd64 \
+            -e HOME=/tmp/colamd-home \
+            -v "$GITHUB_WORKSPACE:/src" \
+            -w /src \
+            colamd-debian10-builder \
+            bash -c 'mkdir -p /tmp/colamd-home && bash packaging/debian10/build.sh /src/release && npx electron-builder --linux AppImage --publish never'
+          test -n "$(find release -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$(find release -maxdepth 1 -type f -name '*offline.tar.gz' -print -quit)"
+          ls -lh release
+
+      - name: Upload Debian 10 package media
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-debian10
+          path: |
+            release/*.deb
+            release/*.deb.sha256
+            release/*offline.tar.gz
+            release/*offline.tar.gz.sha256
+            release/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+  validate-linux-debian10:
+    name: Validate Debian 10 install and startup
+    needs: build-linux-debian10
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Debian 10 media
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-linux-debian10
+          path: release
+
+      - name: Build Debian 10 runtime test image
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            -f packaging/debian10/runtime-test.Dockerfile \
+            -t colamd-debian10-runtime-test .
+
+      - name: Install and start .deb with no network
+        run: |
+          DEB_NAME="$(basename "$(find release -maxdepth 1 -type f -name '*.deb' -print -quit)")"
+          test -n "$DEB_NAME"
+          docker run --rm \
+            --platform linux/amd64 \
+            --network none \
+            -v "$GITHUB_WORKSPACE/release:/media:ro" \
+            colamd-debian10-runtime-test \
+            /usr/local/bin/verify-colamd-debian10 "/media/$DEB_NAME"
+
+      - name: Install complete offline media with no network
+        run: |
+          MEDIA_NAME="$(basename "$(find release -maxdepth 1 -type f -name '*offline.tar.gz' -print -quit)")"
+          test -n "$MEDIA_NAME"
+          docker run --rm \
+            --platform linux/amd64 \
+            --network none \
+            -v "$GITHUB_WORKSPACE/release:/media:ro" \
+            -v "$GITHUB_WORKSPACE/packaging/debian10/verify-offline-media.sh:/verify-offline-media.sh:ro" \
+            debian:10 \
+            bash /verify-offline-media.sh "/media/$MEDIA_NAME"
+
   release:
-    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, build-linux-debian10, validate-linux-debian10]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -65,6 +157,11 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+
+      - name: Generate release checksums
+        run: |
+          cd artifacts
+          sha256sum *.deb *.tar.gz *.AppImage > SHA256SUMS
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

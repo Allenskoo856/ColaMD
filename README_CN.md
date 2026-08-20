@@ -69,6 +69,15 @@ ColaMD 不要求你改变现有习惯，也适合与 Obsidian、Typora、VS Code
 | Windows | `.exe` |
 | Linux | `.AppImage` / `.deb` |
 
+### Debian 10 / UOS 离线介质
+
+Linux x86_64 的 Debian 10 离线 `.deb`、依赖介质、SHA-256 校验和与安装手册
+由 GitHub Actions 统一构建，并在 Debian 10 `--network none` 容器中验收。目标
+机器不能联网时，请下载 Release 中的 `colamd_<版本>_amd64.deb` 和
+`colamd-debian10-amd64-<版本>-offline.tar.gz`，按
+[`packaging/debian10/README.zh-CN.md`](packaging/debian10/README.zh-CN.md)
+执行校验、安装、升级、卸载和回滚。
+
 ## 路线图
 
 ColaMD 将随 Agent 生态一起演进：

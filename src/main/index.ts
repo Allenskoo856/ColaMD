@@ -8,6 +8,10 @@ import { watch, FSWatcher, existsSync, readdirSync } from 'fs'
 
 const startupStartedAt = performance.now()
 const startupTraceEnabled = process.env.COLAMD_STARTUP_TRACE === '1'
+// The Debian 10 offline package sets this flag from its launcher. Keep the
+// normal online updater behavior for developer builds and the existing
+// macOS/Windows release packages, but make the offline package fail closed.
+const offlineMode = ['1', 'true', 'yes'].includes((process.env.COLAMD_OFFLINE ?? '').toLowerCase())
 const startupMarks: Record<string, number> = { 'main-loaded': 0 }
 let startupTraceWritten = false
 
@@ -19,7 +23,7 @@ function markStartup(name: string): void {
 function writeStartupTrace(): void {
   if (!startupTraceEnabled || startupTraceWritten || !('renderer-ready' in startupMarks)) return
   startupTraceWritten = true
-  const trace = JSON.stringify({ platform: process.platform, electron: process.versions.electron, ...startupMarks })
+  const trace = JSON.stringify({ platform: process.platform, electron: process.versions.electron, offline: offlineMode, ...startupMarks })
   void appendFile(join(app.getPath('userData'), 'startup-trace.jsonl'), `${trace}\n`).catch(() => {})
   console.info(`ColaMD startup trace: ${trace}`)
 }
@@ -1163,7 +1167,7 @@ function buildMenu(): void {
         },
         {
           label: labels.checkForUpdates,
-          enabled: app.isPackaged,
+          enabled: app.isPackaged && !offlineMode,
           click: () => { void checkForUpdates(true) }
         },
         ...(latestVersion ? [{
@@ -1188,7 +1192,7 @@ function showUpdateMessage(options: Electron.MessageBoxOptions): Promise<Electro
 }
 
 async function checkForUpdates(manual = false): Promise<void> {
-  if (!app.isPackaged) return
+  if (!app.isPackaged || offlineMode) return
   manualUpdateCheck = manual
   try {
     await autoUpdater.checkForUpdates()
@@ -1206,7 +1210,7 @@ async function checkForUpdates(manual = false): Promise<void> {
 }
 
 function setupAutoUpdater(): void {
-  if (!app.isPackaged) return
+  if (!app.isPackaged || offlineMode) return
 
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
@@ -1244,10 +1248,12 @@ function setupAutoUpdater(): void {
 }
 
 ipcMain.handle('download-update', async () => {
+  if (offlineMode) return
   await autoUpdater.downloadUpdate()
 })
 
 ipcMain.handle('install-update', () => {
+  if (offlineMode) return
   autoUpdater.quitAndInstall(false, true)
 })
 
